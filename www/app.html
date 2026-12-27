@@ -954,7 +954,8 @@ if (navigator.geolocation) {
 }
 L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5ru4_1_2df239ca36b527ca27fc3b7d', {
   attribution: '© OpenStreetMap contributors © CARTO',
-  maxZoom: 20
+  maxZoom: 20,
+  maxNativeZoom: 18
 }).addTo(mapa);
 mapa.on('zoomend', actualizarVisibilidadAlertas);
 setInterval(cargarAlertas, 30000);
