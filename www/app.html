@@ -333,7 +333,7 @@
     .result-flecha { color: #4da6ff; font-size: 16px; }
     .no-resultado { padding: 40px 16px; text-align: center; color: #444; font-size: 14px; }
     /* MAPA */
-     #mapa { position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 1; }
+     #mapa { position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 1; background: #0a1128; }
 
      #bottomSheet {
   position: fixed; left: 0; right: 0; bottom: -100%;
@@ -477,8 +477,8 @@
   display: flex; align-items: center; justify-content: center;
 }
 .leaflet-control-attribution {
-  font-size: 6px !important;
-  opacity: 0.4;
+  font-size: 10px !important;
+  opacity: 0.8;
 }
 #toastRate {
   position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
@@ -697,7 +697,6 @@
   <div id="dropdownLista"></div>
 </div>
 <div id="mapa"></div>
-<div style="position:fixed; top:58px; left:0; right:0; bottom:0; background:rgba(0,20,80,0.25); z-index:2; pointer-events:none;"></div>
 
 <div id="bottomSheet">
   <div id="sheetHandle"></div>
@@ -847,7 +846,7 @@ splashCtx.shadowColor = p.color === '255,0,204' ? '#ff00cc' : '#4a90e2';
   requestAnimationFrame(drawSplash);
 }
 // MAPA
-const mapa = L.map('mapa').setView([-33.45, -70.60], 12);
+const mapa = L.map('mapa', { maxZoom: 20 }).setView([-33.45, -70.60], 12);
 
 if (navigator.geolocation) {
   navigator.geolocation.getCurrentPosition(
@@ -865,11 +864,150 @@ if (navigator.geolocation) {
     () => {}
   );
 }
-L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5ru4_1_2df239ca36b527ca27fc3b7d', {
-  attribution: '© OpenStreetMap contributors © CARTO',
-  maxZoom: 20,
-  maxNativeZoom: 18
-}).addTo(mapa);
+// MAPA BASE: OpenFreeMap (MapLibre) y CARTO solo como respaldo. Nunca los dos a la vez.
+const MAPA_ESPERA_MS = 8000;
+const MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css';
+const MAPLIBRE_JS = 'https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js';
+const MAPLIBRE_LEAFLET_JS = 'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js';
+const OPENFREEMAP_ESTILO = 'https://tiles.openfreemap.org/styles/dark';
+const OPENFREEMAP_ATRIBUCION =
+  '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ' +
+  '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>, ' +
+  'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+
+function cargarMapaCarto() {
+  L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5ru4_1_2df239ca36b527ca27fc3b7d', {
+    attribution: '© OpenStreetMap contributors © CARTO',
+    maxZoom: 20,
+    maxNativeZoom: 18
+  }).addTo(mapa);
+}
+
+function hayWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch(e) { return false; }
+}
+
+// Por código y no con <script src>: si el CDN se cuelga, la app no se bloquea
+function cargarScript(src) {
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = ok;
+    s.onerror = () => mal(new Error('No cargó ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+// Mientras más importante la vía, más clara
+const COLOR_CALLES = ['match', ['get', 'class'],
+  'motorway', '#6a86c2',
+  ['trunk', 'primary'], '#506aa3',
+  'secondary', '#40578b',
+  'tertiary', '#354a78',
+  '#2c3e66'
+];
+
+// Recolorea según el tipo de capa y los datos que dibuja, no según su nombre
+function colorearEstilo(estilo) {
+  estilo.layers.forEach(capa => {
+    const p = capa.paint = capa.paint || {};
+    const datos = capa['source-layer'] || '';
+    const filtro = JSON.stringify(capa.filter || '');
+    const es = (...clases) => clases.some(c => filtro.includes('"' + c + '"'));
+
+    if (capa.type === 'background') {
+      p['background-color'] = '#0a1128';
+    } else if (capa.type === 'fill') {
+      delete p['fill-pattern'];
+      if (datos === 'water') p['fill-color'] = '#123c73';
+      else if (datos === 'building') {
+        p['fill-color'] = '#121b38';
+        p['fill-outline-color'] = '#1a2547';
+      }
+      else if (datos === 'park' || es('park', 'wood', 'grass')) p['fill-color'] = '#0c2b2f';
+      else p['fill-color'] = '#0d1530';
+    } else if (capa.type === 'line') {
+      if (datos === 'waterway') p['line-color'] = '#123c73';
+      else if (datos === 'boundary') p['line-color'] = '#3d5285';
+      else if (datos === 'transportation') {
+        if (es('rail', 'transit')) p['line-color'] = p['line-dasharray'] ? '#0a1128' : '#26345a';
+        else if (es('pier')) p['line-color'] = '#0a1128';
+        else p['line-color'] = COLOR_CALLES;
+      }
+      else p['line-color'] = '#1a2547';
+    } else if (capa.type === 'symbol' && capa.layout && capa.layout['text-field']) {
+      p['text-color'] = '#dbe7ff';
+      p['text-halo-color'] = '#080d1a';
+      p['text-halo-width'] = 1.5;
+      p['text-halo-blur'] = 0;
+      if (JSON.stringify(capa.layout['text-field']).includes('"name')) {
+        capa.layout['text-field'] = ['coalesce', ['get', 'name:es'], ['get', 'name']];
+      }
+    }
+  });
+  return estilo;
+}
+
+(function iniciarMapaBase() {
+  let terminado = false;
+  let capa = null;
+  const corte = new AbortController();
+
+  function usarRespaldo(motivo) {
+    if (terminado) return;
+    terminado = true;
+    clearTimeout(reloj);
+    corte.abort();
+    console.warn('Mapa de respaldo CARTO:', motivo);
+    if (capa) {
+      try { mapa.removeLayer(capa); }
+      catch(e) {
+        // MapLibre no alcanzó a crearse: se desconecta a mano
+        mapa.off(capa.getEvents(), capa);
+        if (capa.getContainer()) capa.getContainer().remove();
+        delete mapa._layers[L.stamp(capa)];
+      }
+    }
+    cargarMapaCarto();
+  }
+
+  const reloj = setTimeout(() => usarRespaldo('no cargó en 8 segundos'), MAPA_ESPERA_MS);
+  if (!hayWebGL()) { usarRespaldo('sin WebGL'); return; }
+
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = MAPLIBRE_CSS;
+  document.head.appendChild(css);
+
+  Promise.all([
+    fetch(OPENFREEMAP_ESTILO, { signal: corte.signal }).then(r => {
+      if (!r.ok) throw new Error('estilo HTTP ' + r.status);
+      return r.json();
+    }),
+    cargarScript(MAPLIBRE_JS).then(() => cargarScript(MAPLIBRE_LEAFLET_JS))
+  ]).then(([estilo]) => {
+    if (terminado) return;
+    capa = L.maplibreGL({
+      style: colorearEstilo(estilo),
+      attributionControl: { customAttribution: OPENFREEMAP_ATRIBUCION }
+    });
+    capa.addTo(mapa);
+
+    // 'load' también se dispara si fallaron todas las teselas: exigir al menos una
+    const gl = capa.getMaplibreMap();
+    let llegoTesela = false;
+    gl.on('data', e => { if (e.tile && e.tile.state === 'loaded') llegoTesela = true; });
+    gl.on('load', () => {
+      if (terminado) return;
+      if (!llegoTesela) { usarRespaldo('no llegaron teselas'); return; }
+      terminado = true;
+      clearTimeout(reloj);
+    });
+  }).catch(e => usarRespaldo(e.message));
+})();
 mapa.on('zoomend', actualizarVisibilidadAlertas);
 setInterval(cargarAlertas, 30000);
 
