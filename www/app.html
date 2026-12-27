@@ -492,46 +492,6 @@
 #toastRate.error { border-color: #5c2a2a; color: #ff6b6b; background: #2e0f0f; }
 #toastRate.visible { opacity: 1; }
 
-/* POPUP ONBOARDING */
-#popupOnboarding {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.82);
-  z-index: 10000;
-  display: none;
-  align-items: center; justify-content: center;
-  padding: 20px;
-}
-#popupOnboardingCard {
-  background: #0d1825;
-  border: 1px solid #4a90e244;
-  border-radius: 20px;
-  padding: 28px 24px;
-  max-width: 320px; width: 100%;
-  text-align: center;
-}
-#popupOnboardingCard h2 {
-  font-size: 17px; font-weight: 700; color: white;
-  margin: 12px 0 8px;
-}
-#popupOnboardingCard p {
-  font-size: 13px; color: #888; margin-bottom: 24px;
-}
-.onboarding-icon { font-size: 30px; }
-.onboarding-btn {
-  display: block; width: 100%;
-  padding: 14px; border-radius: 12px;
-  border: 1px solid #4a90e244;
-  font-size: 15px; font-weight: 600;
-  cursor: pointer; margin-bottom: 10px;
-  transition: border-color 0.2s, background 0.2s;
-}
-.onboarding-btn:last-child { margin-bottom: 0; }
-.onboarding-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.onboarding-btn-rider { background: #0d1f3c; color: white; }
-.onboarding-btn-rider:hover:not(:disabled) { border-color: #4a90e2; }
-.onboarding-btn-consumidor { background: #1a1a1a; color: #ccc; }
-.onboarding-btn-consumidor:hover:not(:disabled) { border-color: #555; }
-
 /* AFLUENCIA */
 #sheetAfluencia { border-top: 1px solid #222; }
 .afluencia-wrap { padding: 12px 16px; }
@@ -744,16 +704,6 @@
     <span id="neon-delivery">DELIVERY</span>
     <span id="neon-map">MAP</span>
     <span id="neon-sub">// CHILE DELIVERY NETWORK //</span>
-  </div>
-</div>
-
-<div id="popupOnboarding">
-  <div id="popupOnboardingCard">
-    <div class="onboarding-icon">🛵</div>
-    <h2>¿Cómo usas DeliveryMap?</h2>
-    <p>Esto nos ayuda a mostrarte información más relevante</p>
-    <button class="onboarding-btn onboarding-btn-rider" onclick="elegirTipoUsuario(true)">🛵 Soy rider de delivery</button>
-    <button class="onboarding-btn onboarding-btn-consumidor" onclick="elegirTipoUsuario(false)">🍔 Busco locales de comida</button>
   </div>
 </div>
 
@@ -1244,13 +1194,10 @@ function seleccionar(l) {
   // Registrar vista pasiva (fire and forget)
   (function() {
     if (!localStorage.getItem('dm_token')) return;
-    const _u = JSON.parse(localStorage.getItem('dm_user') || 'null');
-    const esRiderStr = _u ? localStorage.getItem('dm_es_rider_' + _u.id) : null;
-    const esRider = esRiderStr === 'true' ? true : esRiderStr === 'false' ? false : null;
     supaFetch(`${SUPABASE_URL}/rest/v1/rpc/registrar_vista_local`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_local_id: l.id, p_es_rider: esRider })
+      body: JSON.stringify({ p_local_id: l.id, p_es_rider: null })
     }).catch(() => {});
   })();
 
@@ -1483,10 +1430,7 @@ function bloquearHistorialSiGratis(contenedor) {
 function actualizarBtnAlerta() {
   const btn = document.getElementById('btnAlerta');
   if (!btn) return;
-  const userStr = localStorage.getItem('dm_user');
-  if (!userStr) { btn.style.display = 'none'; return; }
-  const u = JSON.parse(userStr);
-  btn.style.display = localStorage.getItem('dm_es_rider_' + u.id) === 'true' ? 'flex' : 'none';
+  btn.style.display = localStorage.getItem('dm_user') ? 'flex' : 'none';
 }
 
 // DRAGGABLE BOTTOM SHEET
@@ -1618,56 +1562,6 @@ function mostrarToast(msg, tipo = '') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('visible'), 1800);
 }
-// ONBOARDING
-function evaluarOnboarding(esRider, userId) {
-  const cached = localStorage.getItem('dm_es_rider_' + userId);
-  if (cached === 'true' || cached === 'false') return;
-  if (esRider === true || esRider === false) {
-    localStorage.setItem('dm_es_rider_' + userId, String(esRider));
-    return;
-  }
-  function tryShow() {
-    const splash = document.getElementById('splash');
-    if (splash && splash.style.display !== 'none') {
-      setTimeout(tryShow, 300);
-      return;
-    }
-    document.getElementById('popupOnboarding').style.display = 'flex';
-  }
-  tryShow();
-}
-
-async function elegirTipoUsuario(esRider) {
-  const userStr = localStorage.getItem('dm_user');
-  if (!userStr) return;
-  let user;
-  try { user = JSON.parse(userStr); } catch(e) { return; }
-  const popup = document.getElementById('popupOnboarding');
-  const btns = popup.querySelectorAll('button');
-  btns.forEach(b => b.disabled = true);
-  const res = await supaFetch(
-    `${SUPABASE_URL}/rest/v1/perfiles?user_id=eq.${pg(user.id)}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ es_rider: esRider })
-    }
-  );
-  if (res.ok) {
-    localStorage.setItem('dm_es_rider_' + user.id, String(esRider));
-    popup.style.display = 'none';
-    actualizarBtnAlerta();
-  } else {
-    btns.forEach(b => b.disabled = false);
-  }
-}
-
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape' && document.getElementById('popupOnboarding').style.display !== 'none') {
-    e.preventDefault();
-  }
-});
-
 // AFLUENCIA
 async function cargarAfluencia(localId) {
   const seccion = document.getElementById('sheetAfluencia');
@@ -2207,10 +2101,10 @@ async function mostrarBotonUsuario() {
     const apodo = u.user_metadata?.apodo || u.email?.split('@')[0] || 'R';
     const inicial = apodo.charAt(0).toUpperCase();
 
-    // Buscar foto y tipo de usuario en tabla perfiles
+    // Buscar foto en tabla perfiles
     let fotoUrl = null;
     try {
-      const res = await supaFetch(`${SUPABASE_URL}/rest/v1/perfiles?user_id=eq.${pg(u.id)}&select=foto_url,es_rider,es_premium`, {
+      const res = await supaFetch(`${SUPABASE_URL}/rest/v1/perfiles?user_id=eq.${pg(u.id)}&select=foto_url,es_premium`, {
         headers: {
           'Accept': 'application/json'
         }
@@ -2248,7 +2142,6 @@ async function mostrarBotonUsuario() {
         esPremium = data[0].es_premium === true;
         localStorage.setItem('dm_es_premium_' + u.id, String(esPremium));
         if (premiumPrevio !== esPremium) cargarAlertas();
-        evaluarOnboarding(data[0].es_rider, u.id);
       }
     } catch(e) {
       console.log('[PERFIL] ERROR en fetch perfiles:', e);
