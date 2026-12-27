@@ -1045,7 +1045,7 @@ async function buscar(q) {
 
   // Renderizar
   lista.innerHTML = data.map(l => `
-    <div class="result-item" onclick="seleccionar(${JSON.stringify(l).replace(/"/g,'&quot;')})">
+    <div class="result-item">
       <div class="result-emoji" id="rpin-${l.id}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="#e74c3c"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
       </div>
@@ -1063,6 +1063,11 @@ async function buscar(q) {
       </div>
     </div>
   `).join('');
+
+  // Click por posición: el local se toma de memoria, nunca del HTML
+  lista.querySelectorAll('.result-item').forEach((el, i) => {
+    el.addEventListener('click', () => seleccionar(data[i]));
+  });
 
   // Fotos desde JOIN con local_fotos
   data.forEach(l => {
